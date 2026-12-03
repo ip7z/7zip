@@ -40,6 +40,7 @@
 #define IDT_PASSWORD_ENTER              3801
 #define IDT_PASSWORD_REENTER            3802
 #define IDX_PASSWORD_SHOW               3803
+#define IDX_PASSWORD_SHA3_KDF           3810
 #define IDS_PASSWORD_NOT_MATCH          3804
 #define IDS_PASSWORD_USE_ASCII          3805
 #define IDS_PASSWORD_TOO_LONG           3806

@@ -61,13 +61,7 @@ typedef PROCESS_MEMORY_COUNTERS *PPROCESS_MEMORY_COUNTERS;
 #include "../Common/ExitCode.h"
 #include "../Common/Extract.h"
 
-#ifndef Z7_NO_CRYPTO
-#include "../../Crypto/7zAes.h"
-#endif
-
-#ifdef Z7_EXTERNAL_CODECS
 #include "../Common/LoadCodecs.h"
-#endif
 
 #include "../../Common/RegisterCodec.h"
 
@@ -947,8 +941,8 @@ int Main2(
 
   parser.Parse2(options);
 
-  #ifndef Z7_NO_CRYPTO
-  NCrypto::N7z::SetUseSha3Kdf(options.UseSha3Kdf);
+  #ifdef Z7_SHA3_KDF_OPTION
+  Codecs_SetUseSha3Kdf(options.UseSha3Kdf);
   #endif
 
   {

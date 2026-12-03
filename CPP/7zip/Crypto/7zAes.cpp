@@ -33,6 +33,20 @@ void SetUseSha3Kdf(bool useSha3Kdf)
   g_UseSha3Kdf = useSha3Kdf;
 }
 
+}}
+
+/* Exported from 7z.dll (see Archive/Archive2.def): the programs that load
+   7z.dll (7zFM.exe, 7zG.exe, 7z.exe) call it to select the KDF inside the DLL. */
+STDAPI SetUseSha3Kdf(Int32 useSha3Kdf);
+STDAPI SetUseSha3Kdf(Int32 useSha3Kdf)
+{
+  NCrypto::N7z::SetUseSha3Kdf(useSha3Kdf != 0);
+  return S_OK;
+}
+
+namespace NCrypto {
+namespace N7z {
+
 bool CKeyInfo::IsEqualTo(const CKeyInfo &a) const
 {
   if (SaltSize != a.SaltSize
@@ -187,7 +201,12 @@ void CBase::PrepareKey()
 {
   // BCJ2 threads use same password. So we use long lock.
   MT_LOCK
-  
+
+  /* The KDF choice is read here and not only in the constructor:
+     the GUI asks for the password (and the KDF) after the decoder
+     object was created, so the choice must be taken when the key is made. */
+  _key.UseSha3Kdf = g_UseSha3Kdf;
+
   bool finded = false;
   if (!_cachedKeys.GetKey(_key))
   {
