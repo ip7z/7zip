@@ -61,6 +61,10 @@ typedef PROCESS_MEMORY_COUNTERS *PPROCESS_MEMORY_COUNTERS;
 #include "../Common/ExitCode.h"
 #include "../Common/Extract.h"
 
+#ifndef Z7_NO_CRYPTO
+#include "../../Crypto/7zAes.h"
+#endif
+
 #ifdef Z7_EXTERNAL_CODECS
 #include "../Common/LoadCodecs.h"
 #endif
@@ -163,6 +167,9 @@ static const char * const kHelpString =
     "  -o{Directory} : set Output directory\n"
     #ifndef Z7_NO_CRYPTO
     "  -p{Password} : set Password\n"
+    "  -m7z-kdf={SHA256|SHA3} : select 7z password key derivation hash\n"
+    "    SHA256 is default; creation requires -p; select same value to extract\n"
+    "    The selected KDF is not stored in the archive\n"
     #endif
     "  -r[-|0] : Recurse subdirectories for name search\n"
     "  -sa{a|e|s} : set Archive name mode\n"
@@ -939,6 +946,10 @@ int Main2(
   }
 
   parser.Parse2(options);
+
+  #ifndef Z7_NO_CRYPTO
+  NCrypto::N7z::SetUseSha3Kdf(options.UseSha3Kdf);
+  #endif
 
   {
     int cp = options.ConsoleCodePage;

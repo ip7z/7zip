@@ -17,11 +17,14 @@ const unsigned kKeySize = 32;
 const unsigned kSaltSizeMax = 16;
 const unsigned kIvSizeMax = 16; // AES_BLOCK_SIZE;
 
+void SetUseSha3Kdf(bool useSha3Kdf);
+
 class CKeyInfo
 {
 public:
   unsigned NumCyclesPower;
   unsigned SaltSize;
+  bool UseSha3Kdf;
   Byte Salt[kSaltSizeMax];
   CByteBuffer Password;
   Byte Key[kKeySize];
@@ -29,7 +32,7 @@ public:
   bool IsEqualTo(const CKeyInfo &a) const;
   void CalcKey();
 
-  CKeyInfo() { ClearProps(); }
+  CKeyInfo(): UseSha3Kdf(false) { ClearProps(); }
   void ClearProps()
   {
     NumCyclesPower = 0;

@@ -22,6 +22,10 @@
 #include "../../../Windows/FileDir.h"
 #include "../../../Windows/NtCheck.h"
 
+#ifndef Z7_NO_CRYPTO
+#include "../../Crypto/7zAes.h"
+#endif
+
 #include "../Common/ArchiveCommandLine.h"
 #include "../Common/ExitCode.h"
 
@@ -155,6 +159,10 @@ static int Main2()
   parser.Parse1(commandStrings, options);
   g_DisableUserQuestions = options.YesToAll;
   parser.Parse2(options);
+
+  #ifndef Z7_NO_CRYPTO
+  NCrypto::N7z::SetUseSha3Kdf(options.UseSha3Kdf);
+  #endif
 
   CREATE_CODECS_OBJECT
 
