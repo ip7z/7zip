@@ -619,6 +619,12 @@ HRESULT CHandler::Open2(IInStream *stream)
   _dataStartPos = headerSize + packSize;
   _phySize = _dataStartPos;
 
+  // The TOC is zlib-compressed XML. A real TOC does not expand by more than
+  // three orders of magnitude, so reject a declared size that the compressed
+  // data cannot justify before allocating for it.
+  if (unpackSize > ((UInt64)packSize + 1) * 1024)
+    return S_FALSE;
+
   _xmlBuf.Alloc((size_t)unpackSize + 1);
   if (!_xmlBuf.IsAllocated())
     return E_OUTOFMEMORY;
