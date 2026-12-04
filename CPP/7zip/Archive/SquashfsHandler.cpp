@@ -1615,7 +1615,12 @@ HRESULT CHandler::Open2(IInStream *inStream)
 
   if (_h.NumFrags != 0)
   {
-    if (_h.NumFrags > kNumFilesMax)
+    // kNumFilesMax bounds the fragment count, but the allocation it sizes is
+    // NumFrags * sizeof(CFrag) bytes. A small archive can declare a count that
+    // is legal under that limit and still ask for several gigabytes, so bound
+    // the allocation itself as well.
+    if (_h.NumFrags > kNumFilesMax
+        || (UInt64)_h.NumFrags * sizeof(CFrag) > ((UInt64)1 << 28))
       return S_FALSE;
     _frags.ClearAndReserve(_h.NumFrags);
     const unsigned bigFrag = (_h.Major > 2);
