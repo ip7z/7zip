@@ -405,7 +405,7 @@ void Z7_FASTCALL AesCtr_Code(UInt32 *p, Byte *data, size_t numBlocks)
       const UInt32 t = temp[i];
 
       #ifdef MY_CPU_LE_UNALIGN
-        *((UInt32 *)(void *)data) ^= t;
+        *((Z7_UInt32_unaligned *)(void *)data) ^= t;
       #else
         data[0] = (Byte)(data[0] ^ (t & 0xFF));
         data[1] = (Byte)(data[1] ^ ((t >> 8) & 0xFF));
