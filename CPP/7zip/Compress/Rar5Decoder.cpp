@@ -76,8 +76,8 @@ void My_ZeroMemory(void *p, size_t size)
 
     #define COPY_CHUNK_4_2(dest, src) \
     { \
-      ((UInt32 *)(void *)dest)[0] = ((const UInt32 *)(const void *)src)[0]; \
-      ((UInt32 *)(void *)dest)[1] = ((const UInt32 *)(const void *)src)[1]; \
+      ((Z7_UInt32_unaligned *)(void *)dest)[0] = ((const Z7_UInt32_unaligned *)(const void *)src)[0]; \
+      ((Z7_UInt32_unaligned *)(void *)dest)[1] = ((const Z7_UInt32_unaligned *)(const void *)src)[1]; \
       src  += 4 * 2; \
       dest += 4 * 2; \
     }
@@ -138,9 +138,9 @@ void My_ZeroMemory(void *p, size_t size)
 
     #define COPY_CHUNK(dest, src) \
     { \
-      ((UInt64 *)(void *)dest)[0] = ((const UInt64 *)(const void *)src)[0]; \
+      ((Z7_UInt64_unaligned *)(void *)dest)[0] = ((const Z7_UInt64_unaligned *)(const void *)src)[0]; \
       src  += 8 * 1; dest += 8 * 1; \
-      ((UInt64 *)(void *)dest)[0] = ((const UInt64 *)(const void *)src)[0]; \
+      ((Z7_UInt64_unaligned *)(void *)dest)[0] = ((const Z7_UInt64_unaligned *)(const void *)src)[0]; \
       src  += 8 * 1; dest += 8 * 1; \
     }
 
@@ -243,8 +243,8 @@ void CopyMatch(size_t offset, Byte *dest, const Byte *src, const Byte *lim)
           Z7_PRAGMA_OPT_DISABLE_LOOP_UNROLL_VECTORIZE
           do
           {
-            ((UInt64 *)(void *)dest)[0] = v64;
-            ((UInt64 *)(void *)dest)[1] = v64;
+            ((Z7_UInt64_unaligned *)(void *)dest)[0] = v64;
+            ((Z7_UInt64_unaligned *)(void *)dest)[1] = v64;
             dest += 16;
           }
           while (dest < lim);
@@ -256,11 +256,11 @@ void CopyMatch(size_t offset, Byte *dest, const Byte *src, const Byte *lim)
           v |= v << 16;
           do
           {
-            ((UInt32 *)(void *)dest)[0] = v;
-            ((UInt32 *)(void *)dest)[1] = v;
+            ((Z7_UInt32_unaligned *)(void *)dest)[0] = v;
+            ((Z7_UInt32_unaligned *)(void *)dest)[1] = v;
             dest += 8;
-            ((UInt32 *)(void *)dest)[0] = v;
-            ((UInt32 *)(void *)dest)[1] = v;
+            ((Z7_UInt32_unaligned *)(void *)dest)[0] = v;
+            ((Z7_UInt32_unaligned *)(void *)dest)[1] = v;
             dest += 8;
           }
           while (dest < lim);

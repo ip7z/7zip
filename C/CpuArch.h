@@ -484,15 +484,31 @@ problem-4 : performace:
 
 #ifdef MY_CPU_LE_UNALIGN
 
-#define GetUi16(p) (*(const UInt16 *)(const void *)(p))
-#define GetUi32(p) (*(const UInt32 *)(const void *)(p))
-#ifdef MY_CPU_LE_UNALIGN_64
-#define GetUi64(p) (*(const UInt64 *)(const void *)(p))
-#define SetUi64(p, v) { *(UInt64 *)(void *)(p) = (v); }
+/* The CPU supports unaligned memory access, but in C an access through
+   (UInt32 *) to an address that is not aligned for UInt32 is undefined:
+   the compiler can assume the alignment of the type, and
+   UBSan (-fsanitize=alignment) reports such access.
+   The types with alignment 1 remove that assumption.
+   GCC and clang still use single load and store instructions for them. */
+#if defined(__clang__) || defined(__GNUC__)
+typedef UInt16 Z7_UInt16_unaligned __attribute__((aligned(1)));
+typedef UInt32 Z7_UInt32_unaligned __attribute__((aligned(1)));
+typedef UInt64 Z7_UInt64_unaligned __attribute__((aligned(1)));
+#else
+typedef UInt16 Z7_UInt16_unaligned;
+typedef UInt32 Z7_UInt32_unaligned;
+typedef UInt64 Z7_UInt64_unaligned;
 #endif
 
-#define SetUi16(p, v) { *(UInt16 *)(void *)(p) = (v); }
-#define SetUi32(p, v) { *(UInt32 *)(void *)(p) = (v); }
+#define GetUi16(p) (*(const Z7_UInt16_unaligned *)(const void *)(p))
+#define GetUi32(p) (*(const Z7_UInt32_unaligned *)(const void *)(p))
+#ifdef MY_CPU_LE_UNALIGN_64
+#define GetUi64(p) (*(const Z7_UInt64_unaligned *)(const void *)(p))
+#define SetUi64(p, v) { *(Z7_UInt64_unaligned *)(void *)(p) = (v); }
+#endif
+
+#define SetUi16(p, v) { *(Z7_UInt16_unaligned *)(void *)(p) = (v); }
+#define SetUi32(p, v) { *(Z7_UInt32_unaligned *)(void *)(p) = (v); }
 
 #else
 
@@ -534,17 +550,17 @@ problem-4 : performace:
 
 #if 0
 // Z7_BSWAP16 can be slow for x86-msvc
-#define GetBe16_to32(p)  (Z7_BSWAP16 (*(const UInt16 *)(const void *)(p)))
+#define GetBe16_to32(p)  (Z7_BSWAP16 (*(const Z7_UInt16_unaligned *)(const void *)(p)))
 #else
-#define GetBe16_to32(p)  (Z7_BSWAP32 (*(const UInt16 *)(const void *)(p)) >> 16)
+#define GetBe16_to32(p)  (Z7_BSWAP32 (*(const Z7_UInt16_unaligned *)(const void *)(p)) >> 16)
 #endif
 
-#define GetBe32(p)  Z7_BSWAP32 (*(const UInt32 *)(const void *)(p))
-#define SetBe32(p, v) { (*(UInt32 *)(void *)(p)) = Z7_BSWAP32(v); }
+#define GetBe32(p)  Z7_BSWAP32 (*(const Z7_UInt32_unaligned *)(const void *)(p))
+#define SetBe32(p, v) { (*(Z7_UInt32_unaligned *)(void *)(p)) = Z7_BSWAP32(v); }
 
 #if defined(MY_CPU_LE_UNALIGN_64)
-#define GetBe64(p)  Z7_BSWAP64 (*(const UInt64 *)(const void *)(p))
-#define SetBe64(p, v) { (*(UInt64 *)(void *)(p)) = Z7_BSWAP64(v); }
+#define GetBe64(p)  Z7_BSWAP64 (*(const Z7_UInt64_unaligned *)(const void *)(p))
+#define SetBe64(p, v) { (*(Z7_UInt64_unaligned *)(void *)(p)) = Z7_BSWAP64(v); }
 #endif
 
 #else
