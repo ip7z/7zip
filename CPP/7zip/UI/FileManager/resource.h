@@ -11,6 +11,7 @@
 #define IDB_MOVE     104
 #define IDB_DELETE   105
 #define IDB_INFO     106
+#define IDB_WIZARD   107
 
 #define IDB_ADD2     150
 #define IDB_EXTRACT2 151
@@ -19,6 +20,7 @@
 #define IDB_MOVE2    154
 #define IDB_DELETE2  155
 #define IDB_INFO2    156
+#define IDB_WIZARD2  157
 
 #define IDM_HASH_ALL             101
 #define IDM_CRC32                102
@@ -185,6 +187,11 @@
 #define IDS_BUTTON_MOVE                 7204
 #define IDS_BUTTON_DELETE               7205
 #define IDS_BUTTON_INFO                 7206
+#define IDS_WIZARD                      7207
+#define IDS_WIZARD_QUESTION             7208
+#define IDS_WIZARD_UNPACK               7209
+#define IDS_WIZARD_CREATE               7210
+#define IDS_WIZARD_ADD                  7211
 
 #define IDS_SPLITTING                   7303
 #define IDS_SPLIT_CONFIRM_TITLE         7304
