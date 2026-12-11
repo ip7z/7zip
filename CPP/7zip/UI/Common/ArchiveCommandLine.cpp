@@ -1002,7 +1002,7 @@ static void SetAddCommandOptions(
   }
 }
 
-static void SetMethodOptions(const CParser &parser, CObjectVector<CProperty> &properties)
+static void SetMethodOptions(const CParser &parser, CArcCmdLineOptions &options)
 {
   if (parser[NKey::kProperty].ThereIs)
   {
@@ -1016,7 +1016,24 @@ static void SetMethodOptions(const CParser &parser, CObjectVector<CProperty> &pr
         prop.Value = prop.Name.Ptr((unsigned)(index + 1));
         prop.Name.DeleteFrom((unsigned)index);
       }
-      properties.Add(prop);
+
+      #ifndef Z7_NO_CRYPTO
+      if (prop.Name.IsEqualTo_NoCase(L"7z-kdf"))
+      {
+        if (options.KdfOptionSpecified)
+          throw CArcCmdLineException("Duplicate -m7z-kdf option");
+        options.KdfOptionSpecified = true;
+        if (prop.Value.IsEqualTo_NoCase(L"SHA3"))
+          options.UseSha3Kdf = true;
+        else if (prop.Value.IsEqualTo_NoCase(L"SHA256"))
+          options.UseSha3Kdf = false;
+        else
+          throw CArcCmdLineException("Incorrect value for -m7z-kdf:", prop.Value);
+        continue;
+      }
+      #endif
+
+      options.Properties.Add(prop);
     }
   }
 }
@@ -1575,7 +1592,21 @@ void CArcCmdLineParser::Parse2(CArcCmdLineOptions &options)
 
   options.ExcludedArcTypes = parser[NKey::kExcludedArcType].PostStrings;
 
-  SetMethodOptions(parser, options.Properties);
+  SetMethodOptions(parser, options);
+
+  #ifndef Z7_NO_CRYPTO
+  if (options.KdfOptionSpecified)
+  {
+    if (options.Command.IsFromUpdateGroup())
+    {
+      if (!options.PasswordEnabled)
+        throw CArcCmdLineException("-m7z-kdf requires -p when creating or updating an archive");
+    }
+    else if (!options.Command.IsFromExtractGroup()
+        && options.Command.CommandType != NCommandType::kList)
+      throw CArcCmdLineException("-m7z-kdf is only supported for archive commands");
+  }
+  #endif
 
   if (parser[NKey::kNtSecurity].ThereIs) options.NtSecurity.SetTrueTrue();
 

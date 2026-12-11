@@ -134,6 +134,17 @@ STDAPI SetCaseSensitive(Int32 caseSensitive)
   return S_OK;
 }
 
+/* SetUseSha3Kdf (listed in Archive2.def) is defined in Crypto/7zAes.cpp.
+   DLLs without crypto code get this stub. */
+#ifdef Z7_NO_CRYPTO
+STDAPI SetUseSha3Kdf(Int32 useSha3Kdf);
+STDAPI SetUseSha3Kdf(Int32 useSha3Kdf)
+{
+  UNUSED_VAR(useSha3Kdf)
+  return E_NOTIMPL;
+}
+#endif
+
 /*
 UInt32 g_ClientVersion;
 STDAPI SetClientVersion(UInt32 version);

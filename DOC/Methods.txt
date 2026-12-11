@@ -170,7 +170,10 @@ List of defined IDs
          03 - Rar29AES (AES-128 + modified SHA-1)
 
       07 - [7z]
-         01 - 7zAES (AES-256 + SHA-256)
+         01 - 7zAES (AES-256 + SHA-256 by default)
+              7zz can use SHA3-256 for key derivation with
+              -m7z-kdf=SHA3 (requires -p when creating). This choice is not
+              stored in the archive and must be specified again when extracting.
          02-FF - reserved
 
 ---

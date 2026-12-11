@@ -89,6 +89,8 @@ struct CArcCmdLineOptions
   #ifndef Z7_NO_CRYPTO
   bool PasswordEnabled;
   UString Password;
+  bool KdfOptionSpecified;
+  bool UseSha3Kdf;
   #endif
 
   UStringVector HashMethods;
@@ -149,6 +151,11 @@ struct CArcCmdLineOptions
 
       LogLevel(0)
   {
+    #ifndef Z7_NO_CRYPTO
+    KdfOptionSpecified = false;
+    UseSha3Kdf = false;
+    #endif
+
     ListPathSeparatorSlash.Val =
 #ifdef _WIN32
         false;

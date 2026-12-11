@@ -59,8 +59,21 @@ Z7_EXTERNAL_CODECS
 
 #include "../../Archive/IArchive.h"
 
+#if !defined(Z7_NO_CRYPTO) && !defined(Z7_SFX)
+#define Z7_SHA3_KDF_OPTION
+/* Selects the 7zAES password KDF (SHA-256 or SHA3-256) for this process.
+   With Z7_EXTERNAL_CODECS it is also sent to every loaded DLL that exports
+   SetUseSha3Kdf (7z.dll), and to DLLs loaded later. */
+void Codecs_SetUseSha3Kdf(bool useSha3Kdf);
+bool Codecs_GetUseSha3Kdf();
+#endif
+
 
 #ifdef Z7_EXTERNAL_CODECS
+
+#ifdef Z7_SHA3_KDF_OPTION
+typedef HRESULT (WINAPI *Func_SetUseSha3Kdf)(Int32 useSha3Kdf);
+#endif
 
 struct CDllCodecInfo
 {
@@ -244,6 +257,9 @@ struct CCodecLib
   Func_CreateDecoder CreateDecoder;
   Func_CreateEncoder CreateEncoder;
   Func_SetCodecs SetCodecs;
+  #ifdef Z7_SHA3_KDF_OPTION
+  Func_SetUseSha3Kdf SetUseSha3Kdf;
+  #endif
 
   CMyComPtr<IHashers> ComHashers;
 
@@ -262,6 +278,9 @@ struct CCodecLib
       CreateDecoder(NULL),
       CreateEncoder(NULL),
       SetCodecs(NULL),
+      #ifdef Z7_SHA3_KDF_OPTION
+      SetUseSha3Kdf(NULL),
+      #endif
       Version(0)
       {}
 };

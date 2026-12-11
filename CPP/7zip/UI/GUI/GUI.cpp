@@ -24,6 +24,7 @@
 
 #include "../Common/ArchiveCommandLine.h"
 #include "../Common/ExitCode.h"
+#include "../Common/LoadCodecs.h"
 
 #include "../FileManager/StringUtils.h"
 #include "../FileManager/LangUtils.h"
@@ -155,6 +156,10 @@ static int Main2()
   parser.Parse1(commandStrings, options);
   g_DisableUserQuestions = options.YesToAll;
   parser.Parse2(options);
+
+  #ifdef Z7_SHA3_KDF_OPTION
+  Codecs_SetUseSha3Kdf(options.UseSha3Kdf);
+  #endif
 
   CREATE_CODECS_OBJECT
 
