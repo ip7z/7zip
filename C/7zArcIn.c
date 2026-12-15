@@ -6,12 +6,13 @@
 #include <string.h>
 
 #include "7z.h"
+#include "7zAlloc.h"
 #include "7zBuf.h"
 #include "7zCrc.h"
 #include "CpuArch.h"
 
 #define MY_ALLOC(T, p, size, alloc) \
-  { if ((p = (T *)ISzAlloc_Alloc(alloc, (size_t)(size) * sizeof(T))) == NULL) return SZ_ERROR_MEM; }
+  { if ((p = (T *)SzAllocArray(alloc, (size_t)(size), sizeof(T))) == NULL) return SZ_ERROR_MEM; }
 
 #define MY_ALLOC_ZE(T, p, size, alloc) \
   { if ((size) == 0) p = NULL; else MY_ALLOC(T, p, size, alloc) }
