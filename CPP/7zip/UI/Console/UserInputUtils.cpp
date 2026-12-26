@@ -162,7 +162,7 @@ static bool IsStdInTerminal()
 }
 #endif
 
-HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify)
+HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify, CStdOutStream *errStream)
 {
   if (NConsoleClose::TestBreakSignal())
     return E_ABORT;
@@ -192,16 +192,18 @@ HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify)
       return E_ABORT;
     if (psw != psw2)
     {
-      if (outStream)
+      CStdOutStream *msgStream = errStream ? errStream : outStream;
+      if (msgStream)
       {
-        *outStream << "password verification failed" << endl;
-        outStream->Flush();
+        *msgStream << "password verification failed" << endl;
+        msgStream->Flush();
       }
-      return E_INVALIDARG;
+      return E_ABORT;
     }
   }
   #else
   UNUSED_VAR(verify)
+  UNUSED_VAR(errStream)
   #endif
 
   return S_OK;
