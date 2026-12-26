@@ -5,6 +5,7 @@
 #include "../../../Common/StdInStream.h"
 #include "../../../Common/StringConvert.h"
 
+#include "ConsoleClose.h"
 #include "UserInputUtils.h"
 
 static const char kYes = 'y';
@@ -163,8 +164,13 @@ static bool IsStdInTerminal()
 
 HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify)
 {
+  if (NConsoleClose::TestBreakSignal())
+    return E_ABORT;
+
   if (!ScanPasswordLine(outStream, "\nEnter password", psw))
     return E_INVALIDARG;
+  if (NConsoleClose::TestBreakSignal())
+    return E_ABORT;
   if (g_StdIn.Error())
     return E_FAIL;
   if (g_StdIn.Eof() && psw.IsEmpty())
@@ -178,6 +184,8 @@ HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify)
     UString psw2;
     if (!ScanPasswordLine(outStream, "Verify password", psw2))
       return E_INVALIDARG;
+    if (NConsoleClose::TestBreakSignal())
+      return E_ABORT;
     if (g_StdIn.Error())
       return E_FAIL;
     if (g_StdIn.Eof() && psw2.IsEmpty())
