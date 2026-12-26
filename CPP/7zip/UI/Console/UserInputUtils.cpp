@@ -119,13 +119,13 @@ static bool ScanPasswordLine(CStdOutStream *outStream, const char *prompt, UStri
 
     wasChanged = true;
 
-    tcsetattr(ifd, TCSAFLUSH, &new_mode);
+    tcsetattr(ifd, TCSADRAIN, &new_mode);
   }
 
   bool res = g_StdIn.ScanUStringUntilNewLine(psw);
 
   if (wasChanged) {
-    tcsetattr(ifd, TCSAFLUSH, &old_mode);
+    tcsetattr(ifd, TCSADRAIN, &old_mode);
   }
     
   #else
