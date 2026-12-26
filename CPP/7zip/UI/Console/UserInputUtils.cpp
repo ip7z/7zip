@@ -69,6 +69,11 @@ NUserAnswerMode::EEnum ScanUserYesNoAllQuit(CStdOutStream *outStream)
 #define MY_DISABLE_ECHO_UNIX
 #endif
 
+#if defined(Z7_CONSOLE_PASSWORD_VERIFY) && !defined(_WIN32)
+#include <stdio.h>
+#include <unistd.h>
+#endif
+
 static bool ScanPasswordLine(CStdOutStream *outStream, const char *prompt, UString &psw)
 {
   if (outStream)
@@ -137,13 +142,32 @@ static bool ScanPasswordLine(CStdOutStream *outStream, const char *prompt, UStri
   return res;
 }
 
+#ifdef Z7_CONSOLE_PASSWORD_VERIFY
+static bool IsStdInTerminal()
+{
+  #ifdef _WIN32
+    #ifdef UNDER_CE
+    return false;
+    #else
+    const HANDLE console = GetStdHandle(STD_INPUT_HANDLE);
+    if (console == INVALID_HANDLE_VALUE || console == NULL)
+      return false;
+    DWORD mode = 0;
+    return GetConsoleMode(console, &mode) != 0;
+    #endif
+  #else
+  return isatty(fileno(stdin)) != 0;
+  #endif
+}
+#endif
+
 static bool GetPassword(CStdOutStream *outStream, UString &psw, bool verify)
 {
   if (!ScanPasswordLine(outStream, "\nEnter password", psw))
     return false;
 
   #ifdef Z7_CONSOLE_PASSWORD_VERIFY
-  if (verify)
+  if (verify && IsStdInTerminal())
   {
     if (g_StdIn.Error() || g_StdIn.Eof())
       return true;
