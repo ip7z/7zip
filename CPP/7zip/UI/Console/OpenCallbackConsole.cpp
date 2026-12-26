@@ -87,7 +87,7 @@ HRESULT COpenCallbackConsole::Open_CryptoGetTextPassword(BSTR *password)
   if (!PasswordIsDefined)
   {
     ClosePercents();
-    RINOK(GetPassword_HRESULT(_so, Password))
+    RINOK(GetPassword_HRESULT(_so ? _so : _se, Password))
     PasswordIsDefined = true;
   }
   return StringToBstr(Password, password);
