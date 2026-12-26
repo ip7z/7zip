@@ -303,6 +303,8 @@ struct CPostLink
   CProcessedFileInfo item_FileInfo; // _fi
   FString fullProcessedPath_from; // full file path in FS
   CLinkInfo LinkInfo;
+  mutable bool isFromArchive;     // symlink was created from this archive (not present before extraction)
+  bool hasPlaceholder;            // temporary placeholder was created for this link
 };
 
 /*
