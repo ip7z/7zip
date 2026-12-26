@@ -162,7 +162,7 @@ static bool IsStdInTerminal()
 }
 #endif
 
-HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify, CStdOutStream *errStream)
+static HRESULT GetPassword_Impl(CStdOutStream *outStream, UString &psw, bool verify, CStdOutStream *errStream)
 {
   if (NConsoleClose::TestBreakSignal())
     return E_ABORT;
@@ -181,7 +181,7 @@ HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify,
   {
     if (g_StdIn.Eof())
       return E_ABORT;
-    UString psw2;
+    UString_Wipe psw2;
     if (!ScanPasswordLine(outStream, "Verify password", psw2))
       return E_INVALIDARG;
     if (NConsoleClose::TestBreakSignal())
@@ -207,4 +207,12 @@ HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify,
   #endif
 
   return S_OK;
+}
+
+HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify, CStdOutStream *errStream)
+{
+  const HRESULT res = GetPassword_Impl(outStream, psw, verify, errStream);
+  if (res != S_OK)
+    psw.Wipe_and_Empty();
+  return res;
 }
