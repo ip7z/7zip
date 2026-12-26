@@ -161,19 +161,27 @@ static bool IsStdInTerminal()
 }
 #endif
 
-static bool GetPassword(CStdOutStream *outStream, UString &psw, bool verify)
+HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify)
 {
   if (!ScanPasswordLine(outStream, "\nEnter password", psw))
-    return false;
+    return E_INVALIDARG;
+  if (g_StdIn.Error())
+    return E_FAIL;
+  if (g_StdIn.Eof() && psw.IsEmpty())
+    return E_ABORT;
 
   #ifdef Z7_CONSOLE_PASSWORD_VERIFY
   if (verify && IsStdInTerminal())
   {
-    if (g_StdIn.Error() || g_StdIn.Eof())
-      return true;
+    if (g_StdIn.Eof())
+      return E_ABORT;
     UString psw2;
     if (!ScanPasswordLine(outStream, "Verify password", psw2))
-      return false;
+      return E_INVALIDARG;
+    if (g_StdIn.Error())
+      return E_FAIL;
+    if (g_StdIn.Eof() && psw2.IsEmpty())
+      return E_ABORT;
     if (psw != psw2)
     {
       if (outStream)
@@ -181,23 +189,12 @@ static bool GetPassword(CStdOutStream *outStream, UString &psw, bool verify)
         *outStream << "password verification failed" << endl;
         outStream->Flush();
       }
-      return false;
+      return E_INVALIDARG;
     }
   }
   #else
   UNUSED_VAR(verify)
   #endif
 
-  return true;
-}
-
-HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify)
-{
-  if (!GetPassword(outStream, psw, verify))
-    return E_INVALIDARG;
-  if (g_StdIn.Error())
-    return E_FAIL;
-  if (g_StdIn.Eof() && psw.IsEmpty())
-    return E_ABORT;
   return S_OK;
 }
