@@ -62,17 +62,12 @@ NUserAnswerMode::EEnum ScanUserYesNoAllQuit(CStdOutStream *outStream)
 #endif
 #endif
 
-#ifdef unix
+#ifndef _WIN32
 #include <stdio.h>
 #include <termios.h>
 #include <unistd.h>
 #define MY_DISABLE_ECHO
 #define MY_DISABLE_ECHO_UNIX
-#endif
-
-#if defined(Z7_CONSOLE_PASSWORD_VERIFY) && !defined(_WIN32)
-#include <stdio.h>
-#include <unistd.h>
 #endif
 
 static bool ScanPasswordLine(CStdOutStream *outStream, const char *prompt, UString &psw)
@@ -115,11 +110,8 @@ static bool ScanPasswordLine(CStdOutStream *outStream, const char *prompt, UStri
 
   if (tcgetattr(ifd, &old_mode) == 0) {
     new_mode = old_mode;
-    new_mode.c_lflag &= ~ECHO;
-
-    wasChanged = true;
-
-    tcsetattr(ifd, TCSADRAIN, &new_mode);
+    new_mode.c_lflag &= ~(tcflag_t)ECHO;
+    wasChanged = (tcsetattr(ifd, TCSADRAIN, &new_mode) == 0);
   }
 
   bool res = g_StdIn.ScanUStringUntilNewLine(psw);
