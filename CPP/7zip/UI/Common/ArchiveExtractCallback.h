@@ -303,6 +303,10 @@ struct CPostLink
   CProcessedFileInfo item_FileInfo; // _fi
   FString fullProcessedPath_from; // full file path in FS
   CLinkInfo LinkInfo;
+  bool isFromArchive;             // symlink was successfully created in SetPostLinks()
+  bool hasPlaceholder;            // temporary placeholder was created for this link
+
+  CPostLink(): isFromArchive(false), hasPlaceholder(false) {}
 };
 
 /*
@@ -460,7 +464,7 @@ private:
   #endif
 
   void CreateComplexDirectory(
-      const UStringVector &dirPathParts, bool isFinal, FString &fullPath);
+      const UStringVector &dirPathParts, bool isFinal, FString &fullPath, bool createDirs);
   HRESULT GetTime(UInt32 index, PROPID propID, CArcTime &ft);
   HRESULT GetUnpackSize();
 
@@ -555,7 +559,8 @@ private:
       const FString &fullProcessedPath_from,
       const CLinkInfo &linkInfo,
       bool &linkWasSet);
-  HRESULT SetPostLinks() const;
+  HRESULT SetPostLinks();
+  HRESULT UpdatePostLinks(const FString &path, const FString *newPath);
 
 public:
   HRESULT CreateHardLink2(const FString &newFilePath,
