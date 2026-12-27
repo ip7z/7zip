@@ -1,6 +1,9 @@
 name: Extraction link regression tests
 
 on:
+  push:
+    branches:
+      - 'ci/extraction-links-*'
   pull_request:
     paths:
       - 'CPP/7zip/UI/Common/ArchiveExtractCallback.*'
@@ -30,3 +33,44 @@ jobs:
             --sfx-module CPP/7zip/Bundles/SFXCon/b/g/7zCon \
             --work-dir "$RUNNER_TEMP/extraction-links" \
             --require-symlinks
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build console and SFX with MSVC
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          if not defined VSINSTALL exit /b 1
+          call "%VSINSTALL%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          pushd CPP\7zip\Bundles\Alone2
+          nmake /nologo /f makefile PLATFORM=x64 > "%GITHUB_WORKSPACE%\build-windows-console.log" 2>&1
+          if errorlevel 1 exit /b 1
+          popd
+          pushd CPP\7zip\Bundles\SFXCon
+          nmake /nologo /f makefile PLATFORM=x64 > "%GITHUB_WORKSPACE%\build-windows-sfx.log" 2>&1
+          if errorlevel 1 exit /b 1
+          popd
+      - name: Run all Windows link checks (no permission skips)
+        shell: pwsh
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python tests/extraction_links.py `
+            --binary CPP/7zip/Bundles/Alone2/x64/7zz.exe `
+            --sfx-module CPP/7zip/Bundles/SFXCon/x64/7zCon.sfx `
+            --work-dir "$env:RUNNER_TEMP/extraction-links" `
+            --require-symlinks 2>&1 | Tee-Object -FilePath tests-windows.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload Windows build and test logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: extraction-links-windows-logs
+          path: |
+            build-windows-*.log
+            tests-windows.log
+          if-no-files-found: warn

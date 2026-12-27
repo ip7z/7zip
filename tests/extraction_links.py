@@ -264,6 +264,85 @@ class ExtractionLinks(unittest.TestCase):
         self.assertEqual((self.output / "original.txt").read_text(), "original")
         self.assertTrue((self.output / "file.txt").is_symlink())
 
+    def make_directory_link(self, kind, name="nested/link"):
+        # Both ends remain within the output tree. These checks exercise the
+        # rejection policy without an external destination or a write-through.
+        target = self.output / "actual"
+        target.mkdir(parents=True)
+        (target / "original.txt").write_text("original")
+        link = self.output / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        if kind == "symlink":
+            self.require_symlinks()
+            link.symlink_to(os.path.relpath(target, link.parent), target_is_directory=True)
+        else:
+            self.assertEqual(os.name, "nt", "junctions require Windows")
+            env = dict(os.environ, Z7_TEST_JUNCTION_PATH=str(link),
+                       Z7_TEST_JUNCTION_TARGET=str(target))
+            result = subprocess.run([
+                "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+                "$ErrorActionPreference = 'Stop'; "
+                "New-Item -ItemType Junction -Path $env:Z7_TEST_JUNCTION_PATH "
+                "-Target $env:Z7_TEST_JUNCTION_TARGET | Out-Null",
+            ], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace", timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(link.lstat().st_reparse_tag, stat.IO_REPARSE_TAG_MOUNT_POINT)
+        self.assertTrue(os.path.samefile(link, target))
+        return link, target
+
+    def check_directory_link_regular_file(self, kind):
+        link, target = self.make_directory_link(kind)
+        result = self.extract([
+            ("nested/link/original.txt", "replacement", False),
+            ("nested/link/new.txt", "new", False),
+        ], expected=2)
+        self.assertIn("Cannot extract through symbolic link or reparse point", result.stdout)
+        self.assertEqual((target / "original.txt").read_text(), "original")
+        self.assertFalse((target / "new.txt").exists())
+        self.assertTrue(os.path.samefile(link, target))
+
+    def check_directory_link_archive_target(self, kind):
+        link, target = self.make_directory_link(kind)
+        result = self.extract([
+            ("archive-link.txt", "nested/link/original.txt", True),
+        ], expected=2)
+        self.assertIn("Dangerous link via another link was ignored", result.stdout)
+        self.assertFalse(os.path.lexists(self.output / "archive-link.txt"))
+        self.assertEqual((target / "original.txt").read_text(), "original")
+        self.assertTrue(os.path.samefile(link, target))
+
+    def check_directory_link_anti_item(self, kind):
+        archive = self.make_anti_archive()
+        link, target = self.make_directory_link(kind, name="source")
+        (target / "gone.txt").write_text("keep")
+        result = self.run7z("x", archive, "-y", "-oout")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("Cannot extract through symbolic link or reparse point", result.stdout)
+        self.assertEqual((target / "gone.txt").read_text(), "keep")
+        self.assertEqual((target / "original.txt").read_text(), "original")
+        self.assertTrue(os.path.samefile(link, target))
+
+    def test_existing_directory_symlink_rejects_regular_file(self):
+        self.check_directory_link_regular_file("symlink")
+
+    def test_existing_directory_symlink_rejects_archive_link_target(self):
+        self.check_directory_link_archive_target("symlink")
+
+    def test_existing_directory_symlink_rejects_anti_item(self):
+        self.check_directory_link_anti_item("symlink")
+
+    # Do not register Windows-only cases as skipped tests on POSIX.
+    if os.name == "nt":
+        def test_existing_junction_rejects_regular_file(self):
+            self.check_directory_link_regular_file("junction")
+
+        def test_existing_junction_rejects_archive_link_target(self):
+            self.check_directory_link_archive_target("junction")
+
+        def test_existing_junction_rejects_anti_item(self):
+            self.check_directory_link_anti_item("junction")
+
     def test_sfx_regular_file_roundtrip(self):
         if SFX_MODULE is None:
             self.skipTest("pass --sfx-module to exercise the SFX build")
