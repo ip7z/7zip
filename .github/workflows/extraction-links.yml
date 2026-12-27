@@ -1,0 +1,32 @@
+name: Extraction link regression tests
+
+on:
+  pull_request:
+    paths:
+      - 'CPP/7zip/UI/Common/ArchiveExtractCallback.*'
+      - 'CPP/Windows/File*.cpp'
+      - 'CPP/Windows/File*.h'
+      - 'tests/extraction_links.py'
+      - '.github/workflows/extraction-links.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build console and SFX
+        run: |
+          make -C CPP/7zip/Bundles/Alone2 -j2 -f ../../cmpl_gcc.mak
+          make -C CPP/7zip/Bundles/SFXCon -j2 -f ../../cmpl_gcc.mak
+      - name: Run functional regression tests
+        run: |
+          python3 tests/extraction_links.py \
+            --binary CPP/7zip/Bundles/Alone2/b/g/7zz \
+            --sfx-module CPP/7zip/Bundles/SFXCon/b/g/7zCon \
+            --work-dir "$RUNNER_TEMP/extraction-links" \
+            --require-symlinks

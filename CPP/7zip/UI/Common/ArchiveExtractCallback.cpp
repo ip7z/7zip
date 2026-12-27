@@ -1347,6 +1347,9 @@ HRESULT CArchiveExtractCallback::CheckExistFile(FString &fullProcessedPath, bool
         RINOK(SendMessageError2_with_LastError(kCantRenameFile, existPath, fullProcessedPath))
         return E_FAIL;
       }
+      #ifdef SUPPORT_LINKS
+      RINOK(UpdatePostLinks(fullProcessedPath, &existPath))
+      #endif
     }
     else // not Rename*
     {
@@ -1429,7 +1432,6 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
     // 21.04: CreateFolders doesn't change (_item.PathParts)
     CreateFolders();
   }
-#if defined(_WIN32) && !defined(UNDER_CE)
   else
   {
     // Anti-items do not create parent directories, but may delete an existing
@@ -1437,7 +1439,6 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
     FString fullPath;
     CreateComplexDirectory(_item.PathParts, true, fullPath, false);
   }
-#endif
   // Do not open, delete, or set attributes through a failed output path.
   if (_itemFailure)
     return S_OK;
@@ -1465,10 +1466,10 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
   }
   #endif // SUPPORT_ALT_STREAMS
 
-  // CreateComplexDirectory() checks parent directories. The final component
-  // of a file path is not part of _item.PathParts, so check it separately
-  // before CheckExistFile() can remove or rename an existing destination.
-  if (!isAnti && PathIsReparsePointNoFollow(fullProcessedPath))
+  // For files, CreateFolders() passes only the parent path components.
+  // Check the final destination (including remapped alternate streams) before
+  // CheckExistFile() can remove or rename it. This also applies to anti-items.
+  if (PathIsReparsePointNoFollow(fullProcessedPath))
   {
     _itemFailure = true;
     RINOK(SendMessageError("Cannot extract through symbolic link or reparse point", fullProcessedPath))
@@ -1478,6 +1479,9 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
   if (_item.IsDir)
   {
     _diskFilePath = fullProcessedPath;
+    #ifdef SUPPORT_LINKS
+    RINOK(UpdatePostLinks(fullProcessedPath, NULL))
+    #endif
     if (isAnti)
       RemoveDir(_diskFilePath);
     #ifdef SUPPORT_LINKS
@@ -1506,6 +1510,11 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
   }
   
   _diskFilePath = fullProcessedPath;
+  #ifdef SUPPORT_LINKS
+  // A later item owns this destination now. Do not turn it back into a
+  // deferred link, or remove it as an earlier link's temporary placeholder.
+  RINOK(UpdatePostLinks(fullProcessedPath, NULL))
+  #endif
     
 
   if (isAnti)
@@ -2218,16 +2227,16 @@ static bool CheckLinkPath_in_FS_for_pathParts(const FString &path, const UString
     // printf("\nCheckLinkPath_in_FS_for_pathParts(): %s\n", GetOemString(path2).Ptr());
     if (fi.Find(path2) && fi.IsOsSymLink())
     {
-      // Symlinks created from this archive were checked via their virtual target
-      // path (SetLink2), so they can be traversed. A symlink that was already
-      // present in the extraction folder can redirect us outside the root.
+      // Allow a validated archive link only as the final target. Keep the
+      // existing restriction on directory traversal: lexical normalization
+      // of a path is not sufficient when an intermediate component is a link.
       bool isFromArchive = false;
-      if (postLinks)
+      if (postLinks && i == v.Size() - 1)
         FOR_VECTOR (j, *postLinks)
         {
           const CPostLink &pl = (*postLinks)[j];
           if (pl.isFromArchive
-              && pl.fullProcessedPath_from == path2)
+              && CompareFileNames(pl.fullProcessedPath_from, path2) == 0)
           {
             isFromArchive = true;
             break;
@@ -2241,37 +2250,41 @@ static bool CheckLinkPath_in_FS_for_pathParts(const FString &path, const UString
   return true;
 }
 
-/*
-link.isRelative / relative_item_PathPrefix
-   false        / empty
-   true         / item path without last part
-*/
 static bool CheckLinkPath_in_FS(
     const FString &pathPrefix_in_FS,
     const CPostLink &postLink,
-    const UString &relative_item_PathPrefix,
     const CObjectVector<CPostLink> *postLinks)
 {
   const CLinkInfo &link = postLink.LinkInfo;
   if (postLink.item_PathParts.IsEmpty() || link.LinkPath.IsEmpty())
     return false;
-  FString path;
-  {
-    const UString &s = postLink.item_PathParts[0];
-    if (!s.IsEmpty() && !NName::IsAbsolutePath(s))
-      path = pathPrefix_in_FS; // item_PathParts is relative. So we use absolutre prefix
-  }
-  if (!CheckLinkPath_in_FS_for_pathParts(path, postLink.item_PathParts, postLinks))
+  // Use the actual destination: overwrite handling can rename a link item.
+  const FString &source = postLink.fullProcessedPath_from;
+  FString path = pathPrefix_in_FS;
+  if (source.Len() < path.Len()
+      || CompareFileNames(source.Left(path.Len()), path) != 0)
+    path = source.Left(NName::GetRootPrefixSize(fs2us(source)));
+  UStringVector sourceParts;
+  SplitPathToParts(fs2us(source.Ptr(path.Len())), sourceParts);
+  if (!CheckLinkPath_in_FS_for_pathParts(path, sourceParts, NULL))
     return false;
-  if (!relative_item_PathPrefix.IsEmpty())
-  {
-    FString normPath;
-    if (!NName::GetFullPath(pathPrefix_in_FS, path, normPath))
-      return false;
-    path = normPath;
-  }
+  // Resolve leading ".." relative to the link's directory, not to the root.
+  // Its parent components were checked above without following any links.
+  FString target;
+  if (link.isRelative)
+    target = source.Left((unsigned)(source.ReverseFind_PathSepar() + 1));
+  target += us2fs(link.LinkPath);
+  FString fullTarget;
+  if (!NName::GetFullPath(pathPrefix_in_FS, target, fullTarget))
+    return false;
+  // Check components below the user-selected output directory, as for item
+  // paths. Do not apply archive-link restrictions to its system ancestors.
+  path = pathPrefix_in_FS;
+  if (fullTarget.Len() < path.Len()
+      || CompareFileNames(fullTarget.Left(path.Len()), path) != 0)
+    return false;
   UStringVector v;
-  SplitPathToParts(link.LinkPath, v);
+  SplitPathToParts(fs2us(fullTarget.Ptr(path.Len())), v);
   // we check target paths:
   return CheckLinkPath_in_FS_for_pathParts(path, v, postLinks);
 }
@@ -2296,6 +2309,32 @@ HRESULT CArchiveExtractCallback::CreateHardLink2(
 
 
 
+HRESULT CArchiveExtractCallback::UpdatePostLinks(const FString &path, const FString *newPath)
+{
+  if (_postLinks.IsEmpty())
+    return S_OK;
+  FString fullPath, fullNewPath;
+  if (!NName::GetFullPath(path, fullPath)
+      || (newPath && !NName::GetFullPath(*newPath, fullNewPath)))
+  {
+    RINOK(SendMessageError("Incorrect link path", path))
+    return E_FAIL;
+  }
+  FOR_VECTOR (i, _postLinks)
+  {
+    CPostLink &link = _postLinks[i];
+    if (CompareFileNames(link.fullProcessedPath_from, fullPath) == 0)
+    {
+      if (newPath)
+        link.fullProcessedPath_from = fullNewPath;
+      else
+        link.hasPlaceholder = false;
+    }
+  }
+  return S_OK;
+}
+
+
 HRESULT CArchiveExtractCallback::SetLink(
     const FString &fullProcessedPath_from,
     const CLinkInfo &link,
@@ -2312,12 +2351,10 @@ HRESULT CArchiveExtractCallback::SetLink(
   postLink.item_Path = _item.Path;
   postLink.item_PathParts = _item.PathParts;
   postLink.item_FileInfo = _fi;
-  postLink.fullProcessedPath_from = fullProcessedPath_from;
+  if (!NName::GetFullPath(fullProcessedPath_from, postLink.fullProcessedPath_from))
+    return SendMessageError("Incorrect link path", fullProcessedPath_from);
   postLink.LinkInfo = link;
   _postLinks.Add(postLink);
-  CPostLink *postLinkPtr = &_postLinks.Back();
-  postLinkPtr->isFromArchive = false;
-  postLinkPtr->hasPlaceholder = false;
 
   // file doesn't exist in most cases. So we don't check for error.
   DeleteLinkFileAlways_or_RemoveEmptyDir(fullProcessedPath_from, false); // checkThatFileIsEmpty = false
@@ -2333,7 +2370,7 @@ HRESULT CArchiveExtractCallback::SetLink(
   outFile.WriteFull(s, s.Len());
 #endif
   linkWasSet = true;
-  postLinkPtr->hasPlaceholder = true;
+  _postLinks.Back().hasPlaceholder = true;
   return S_OK;
 }
 
@@ -2393,7 +2430,6 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
     CLinkLevelsInfo li;
     li.Parse(link.LinkPath, link.Is_WSL());
     bool isDang;
-    UString relativePathPrefix;
     if (li.IsAbsolute // unexpected
         || li.ParentDirDots_after_NonParent
        )
@@ -2416,7 +2452,6 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
         }
         path = MakePathFromParts(v);
         NName::NormalizeDirPathPrefix(path);
-        relativePathPrefix = path;
       }
       path += link.LinkPath;
       /*
@@ -2429,10 +2464,8 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
         isDang = true;
       else if (level <= 5 && link.isRelative)
       {
-        // We also want to prevent decreasing of final level of link:
-        // if some another extracted file will use this link,
-        // then number of real path parts (after link redirection) cannot be
-        // smaller than number of requested path parts from archive records.
+        // A relative target must stay below the extraction root after it is
+        // combined with the link's directory prefix.
         CLinkLevelsInfo fullLi;
         fullLi.Parse(path, link.Is_WSL());
         if (fullLi.FinalLevel < 1 || fullLi.LowLevel < 0)
@@ -2444,7 +2477,7 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
       message = "Dangerous link path was ignored";
     else if (level <= k_DangLevel_MAX_for_Link_over_Link
         && !CheckLinkPath_in_FS(callback._dirPathPrefix_Full,
-            postLink, relativePathPrefix, &postLinks))
+            postLink, &postLinks))
       message = "Dangerous link via another link was ignored";
     if (message)
        return callback.SendMessageError2(0, // errorCode
@@ -2560,7 +2593,6 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
     return callback.SendMessageError_with_LastError(kCantCreateSymLink, fullProcessedPath_from);
   }
   linkWasSet = true;
-  const_cast<CPostLink &>(postLink).isFromArchive = true;
   return S_OK;
 }
 
@@ -3205,21 +3237,30 @@ bool CFiTimesCAM::SetLinkFileTime_to_FS(CFSTR path) const
       MTime_Defined ? &MTime : NULL);
 }
 
-HRESULT CArchiveExtractCallback::SetPostLinks() const
+HRESULT CArchiveExtractCallback::SetPostLinks()
 {
   FOR_VECTOR (i, _postLinks)
   {
-    const CPostLink &link = _postLinks[i];
+    CPostLink &link = _postLinks[i];
+    if (!link.hasPlaceholder)
+      continue;
     bool linkWasSet = false;
     const HRESULT res = SetLink2(*this, link, _postLinks, linkWasSet);
-    if (!linkWasSet && link.hasPlaceholder)
+    link.isFromArchive = linkWasSet && link.LinkInfo.Is_AnySymLink();
+    if (!linkWasSet)
     {
       // The rejected link left its temporary empty placeholder behind.
       const FString &path = link.fullProcessedPath_from;
       NFile::NFind::CFileInfo fi;
-      if (fi.Find(path) && !fi.IsOsSymLink() && fi.Size == 0)
-        DeleteFileAlways(path);
+      if (fi.Find(path) && !fi.IsDir() && !fi.IsOsSymLink() && fi.Size == 0)
+        if (!DeleteFileAlways(path))
+        {
+          const HRESULT cleanupRes = SendMessageError_with_LastError(kCantDeleteOutputFile, path);
+          RINOK(res)
+          RINOK(cleanupRes)
+        }
     }
+    link.hasPlaceholder = false;
     RINOK(res)
     if (linkWasSet)
     {
