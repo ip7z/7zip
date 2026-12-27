@@ -2206,7 +2206,8 @@ HRESULT CArchiveExtractCallback::CloseFile()
 
 #ifdef SUPPORT_LINKS
 
-static bool CheckLinkPath_in_FS_for_pathParts(const FString &path, const UStringVector &v)
+static bool CheckLinkPath_in_FS_for_pathParts(const FString &path, const UStringVector &v,
+    const CObjectVector<CPostLink> *postLinks)
 {
   FString path2 = path;
   FOR_VECTOR (i, v)
@@ -2216,7 +2217,25 @@ static bool CheckLinkPath_in_FS_for_pathParts(const FString &path, const UString
     NFind::CFileInfo fi;
     // printf("\nCheckLinkPath_in_FS_for_pathParts(): %s\n", GetOemString(path2).Ptr());
     if (fi.Find(path2) && fi.IsOsSymLink())
-      return false;
+    {
+      // Symlinks created from this archive were checked via their virtual target
+      // path (SetLink2), so they can be traversed. A symlink that was already
+      // present in the extraction folder can redirect us outside the root.
+      bool isFromArchive = false;
+      if (postLinks)
+        FOR_VECTOR (j, *postLinks)
+        {
+          const CPostLink &pl = (*postLinks)[j];
+          if (pl.isFromArchive
+              && pl.fullProcessedPath_from == path2)
+          {
+            isFromArchive = true;
+            break;
+          }
+        }
+      if (!isFromArchive)
+        return false;
+    }
     path2.Add_PathSepar();
   }
   return true;
@@ -2230,7 +2249,8 @@ link.isRelative / relative_item_PathPrefix
 static bool CheckLinkPath_in_FS(
     const FString &pathPrefix_in_FS,
     const CPostLink &postLink,
-    const UString &relative_item_PathPrefix)
+    const UString &relative_item_PathPrefix,
+    const CObjectVector<CPostLink> *postLinks)
 {
   const CLinkInfo &link = postLink.LinkInfo;
   if (postLink.item_PathParts.IsEmpty() || link.LinkPath.IsEmpty())
@@ -2241,13 +2261,19 @@ static bool CheckLinkPath_in_FS(
     if (!s.IsEmpty() && !NName::IsAbsolutePath(s))
       path = pathPrefix_in_FS; // item_PathParts is relative. So we use absolutre prefix
   }
-  if (!CheckLinkPath_in_FS_for_pathParts(path, postLink.item_PathParts))
+  if (!CheckLinkPath_in_FS_for_pathParts(path, postLink.item_PathParts, postLinks))
     return false;
-  path += us2fs(relative_item_PathPrefix);
+  if (!relative_item_PathPrefix.IsEmpty())
+  {
+    FString normPath;
+    if (!NName::GetFullPath(pathPrefix_in_FS, path, normPath))
+      return false;
+    path = normPath;
+  }
   UStringVector v;
   SplitPathToParts(link.LinkPath, v);
   // we check target paths:
-  return CheckLinkPath_in_FS_for_pathParts(path, v);
+  return CheckLinkPath_in_FS_for_pathParts(path, v, postLinks);
 }
 
 static const unsigned k_DangLevel_MAX_for_Link_over_Link = 9;
@@ -2289,7 +2315,10 @@ HRESULT CArchiveExtractCallback::SetLink(
   postLink.fullProcessedPath_from = fullProcessedPath_from;
   postLink.LinkInfo = link;
   _postLinks.Add(postLink);
-  
+  CPostLink *postLinkPtr = &_postLinks.Back();
+  postLinkPtr->isFromArchive = false;
+  postLinkPtr->hasPlaceholder = false;
+
   // file doesn't exist in most cases. So we don't check for error.
   DeleteLinkFileAlways_or_RemoveEmptyDir(fullProcessedPath_from, false); // checkThatFileIsEmpty = false
 
@@ -2304,6 +2333,7 @@ HRESULT CArchiveExtractCallback::SetLink(
   outFile.WriteFull(s, s.Len());
 #endif
   linkWasSet = true;
+  postLinkPtr->hasPlaceholder = true;
   return S_OK;
 }
 
@@ -2347,7 +2377,8 @@ in:
        == true    / link.LinkPath
 */
 static HRESULT SetLink2(const CArchiveExtractCallback &callback,
-    const CPostLink &postLink, bool &linkWasSet)
+    const CPostLink &postLink, const CObjectVector<CPostLink> &postLinks,
+    bool &linkWasSet)
 {
   const CLinkInfo &link = postLink.LinkInfo;
   const FString &fullProcessedPath_from = postLink.fullProcessedPath_from; // full file path in FS (fullProcessedPath_from)
@@ -2355,28 +2386,16 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
   const unsigned level = callback._ntOptions.SymLinks_DangerousLevel;
   if (level < 20)
   {
-    /*
-    We want to use additional check for links that can link to directory.
-      - linux: all symbolic links are files.
-      - windows: we can have file/directory symbolic link,
-        but file symbolic link works like directory link in windows.
-    So we use additional check for all relative links.
-
-    We don't allow decreasing of final level of link.
-    So if some another extracted file will use this link,
-    then number of real path parts (after link redirection) cannot be
-    smaller than number of requested path parts from archive records.
-    
-    here we check only (link.LinkPath) without (_item.PathParts).
-    */
+    // We check the full virtual target path relative to the extraction root.
+    // Raw (link.LinkPath) can start with ".." (for example, "../README.md"
+    // from "manual/README.md") and still stay inside the root after combining
+    // it with the link's directory prefix.
     CLinkLevelsInfo li;
     li.Parse(link.LinkPath, link.Is_WSL());
     bool isDang;
     UString relativePathPrefix;
     if (li.IsAbsolute // unexpected
         || li.ParentDirDots_after_NonParent
-        || (level <= 5 && link.isRelative && li.FinalLevel < 1) // final level lower
-        || (level <= 5 && link.isRelative && li.LowLevel < 0)   // negative temporary levels
        )
       isDang = true;
     else // if (!isDang)
@@ -2408,13 +2427,24 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
       isDang = false;
       if (!IsSafePath(path, link.Is_WSL()))
         isDang = true;
+      else if (level <= 5 && link.isRelative)
+      {
+        // We also want to prevent decreasing of final level of link:
+        // if some another extracted file will use this link,
+        // then number of real path parts (after link redirection) cannot be
+        // smaller than number of requested path parts from archive records.
+        CLinkLevelsInfo fullLi;
+        fullLi.Parse(path, link.Is_WSL());
+        if (fullLi.FinalLevel < 1 || fullLi.LowLevel < 0)
+          isDang = true;
+      }
     }
     const char *message = NULL;
     if (isDang)
       message = "Dangerous link path was ignored";
     else if (level <= k_DangLevel_MAX_for_Link_over_Link
         && !CheckLinkPath_in_FS(callback._dirPathPrefix_Full,
-            postLink, relativePathPrefix))
+            postLink, relativePathPrefix, &postLinks))
       message = "Dangerous link via another link was ignored";
     if (message)
        return callback.SendMessageError2(0, // errorCode
@@ -2530,6 +2560,7 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
     return callback.SendMessageError_with_LastError(kCantCreateSymLink, fullProcessedPath_from);
   }
   linkWasSet = true;
+  const_cast<CPostLink &>(postLink).isFromArchive = true;
   return S_OK;
 }
 
@@ -3180,7 +3211,16 @@ HRESULT CArchiveExtractCallback::SetPostLinks() const
   {
     const CPostLink &link = _postLinks[i];
     bool linkWasSet = false;
-    RINOK(SetLink2(*this, link, linkWasSet))
+    const HRESULT res = SetLink2(*this, link, _postLinks, linkWasSet);
+    if (!linkWasSet && link.hasPlaceholder)
+    {
+      // The rejected link left its temporary empty placeholder behind.
+      const FString &path = link.fullProcessedPath_from;
+      NFile::NFind::CFileInfo fi;
+      if (fi.Find(path) && !fi.IsOsSymLink() && fi.Size == 0)
+        DeleteFileAlways(path);
+    }
+    RINOK(res)
     if (linkWasSet)
     {
       // we set timestamps before SetAttrib(),
