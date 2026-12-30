@@ -81,7 +81,7 @@ void CopyLzMatch(Byte *dest, const Byte *src, UInt32 len, UInt32 delta)
 #if k_Lz_OverwriteSize >= 3
     // optimized code with overwrite to reduce the number of branches
   #ifdef MY_CPU_LE_UNALIGN
-    *(UInt32 *)(void *)(dest) = *(const UInt32 *)(const void *)(src);
+    *(Z7_UInt32_unaligned *)(void *)(dest) = *(const Z7_UInt32_unaligned *)(const void *)(src);
   #else
     dest[0] = src[0];
     dest[1] = src[1];
@@ -115,7 +115,7 @@ void CopyLzMatch(Byte *dest, const Byte *src, UInt32 len, UInt32 delta)
       {
 #ifdef MY_CPU_LE_UNALIGN
       #if 1
-        *(UInt32 *)(void *)(dest) = *(const UInt32 *)(const void *)(src);
+        *(Z7_UInt32_unaligned *)(void *)(dest) = *(const Z7_UInt32_unaligned *)(const void *)(src);
         {
           const unsigned m = (unsigned)len & 7;
           dest += m;
@@ -124,8 +124,8 @@ void CopyLzMatch(Byte *dest, const Byte *src, UInt32 len, UInt32 delta)
         if (len &= ~(unsigned)7)
           do
           {
-            *(UInt32 *)(void *)(dest    ) = *(const UInt32 *)(const void *)(src);
-            *(UInt32 *)(void *)(dest + 4) = *(const UInt32 *)(const void *)(src + 4);
+            *(Z7_UInt32_unaligned *)(void *)(dest    ) = *(const Z7_UInt32_unaligned *)(const void *)(src);
+            *(Z7_UInt32_unaligned *)(void *)(dest + 4) = *(const Z7_UInt32_unaligned *)(const void *)(src + 4);
             src += 8;
             dest += 8;
           }
@@ -134,7 +134,7 @@ void CopyLzMatch(Byte *dest, const Byte *src, UInt32 len, UInt32 delta)
         // gcc-11 -O3 for x64 generates incorrect code here
         do
         {
-          *(UInt32 *)(void *)(dest) = *(const UInt32 *)(const void *)(src);
+          *(Z7_UInt32_unaligned *)(void *)(dest) = *(const Z7_UInt32_unaligned *)(const void *)(src);
           src += 4;
           dest += 4;
         }
@@ -176,7 +176,7 @@ void CopyLzMatch(Byte *dest, const Byte *src, UInt32 len, UInt32 delta)
 #ifdef MY_CPU_LE_UNALIGN
           #ifdef MY_CPU_64BIT
           const UInt64 a = (UInt64)b0 * 0x101010101010101;
-          *(UInt32 *)(void *)dest = (UInt32)a;
+          *(Z7_UInt32_unaligned *)(void *)dest = (UInt32)a;
           dest += (unsigned)len & 7;
           if (len &= ~(unsigned)7)
           {
@@ -189,7 +189,7 @@ void CopyLzMatch(Byte *dest, const Byte *src, UInt32 len, UInt32 delta)
               // dest -= delta;
               do
               {
-                *(UInt64 *)(void *)dest = a;
+                *(Z7_UInt64_unaligned *)(void *)dest = a;
                 dest += 8;
               }
               while (len -= 8);
@@ -201,7 +201,7 @@ void CopyLzMatch(Byte *dest, const Byte *src, UInt32 len, UInt32 delta)
           const UInt32 a = (UInt32)b0 * 0x1010101;
           do
           {
-            *(UInt32 *)(void *)dest = a;
+            *(Z7_UInt32_unaligned *)(void *)dest = a;
             dest += 4;
           }
           while (len -= 4);

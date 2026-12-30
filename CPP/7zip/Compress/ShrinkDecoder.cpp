@@ -13,7 +13,7 @@ namespace NCompress {
 namespace NShrink {
 
 #ifdef MY_CPU_LE_UNALIGN
-#define GetUi24or32(p)      (*(const UInt32 *)(const void *)(p))
+#define GetUi24or32(p)      (*(const Z7_UInt32_unaligned *)(const void *)(p))
 #else
 #define GetUi24or32(p) ( \
              ((const Byte *)(p))[0]        | \
