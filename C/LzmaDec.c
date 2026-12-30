@@ -6,6 +6,7 @@
 #include <string.h>
 
 /* #include "CpuArch.h" */
+#include "7zAlloc.h"
 #include "LzmaDec.h"
 
 // #define kNumTopBits 24
@@ -1291,7 +1292,7 @@ static SRes LzmaDec_AllocateProbs2(CLzmaDec *p, const CLzmaProps *propNew, ISzAl
   if (!p->probs || numProbs != p->numProbs)
   {
     LzmaDec_FreeProbs(p, alloc);
-    p->probs = (CLzmaProb *)ISzAlloc_Alloc(alloc, numProbs * sizeof(CLzmaProb));
+    p->probs = (CLzmaProb *)SzAllocArray(alloc, numProbs, sizeof(CLzmaProb));
     if (!p->probs)
       return SZ_ERROR_MEM;
     p->probs_1664 = p->probs + 1664;

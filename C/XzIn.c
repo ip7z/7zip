@@ -5,6 +5,7 @@
 
 #include <string.h>
 
+#include "7zAlloc.h"
 #include "7zCrc.h"
 #include "Xz.h"
 #include "CpuArch.h"
@@ -122,7 +123,7 @@ static SRes Xz_ParseIndex(CXzStream *p, const Byte *buf, size_t size, ISzAllocPt
   // Xz_Free(p, alloc); // it's optional, because (p) is empty already
   if (numBlocks)
   {
-    CXzBlockSizes *blocks = (CXzBlockSizes *)ISzAlloc_Alloc(alloc, sizeof(CXzBlockSizes) * numBlocks);
+    CXzBlockSizes *blocks = (CXzBlockSizes *)SzAllocArray(alloc, numBlocks, sizeof(CXzBlockSizes));
     if (!blocks)
       return SZ_ERROR_MEM;
     p->blocks = blocks;
@@ -360,7 +361,7 @@ SRes Xzs_ReadBackward(CXzs *p, ILookInStreamPtr stream, Int64 *startOffset, ICom
     if (p->num == p->numAllocated)
     {
       const size_t newNum = p->num + p->num / 4 + 1;
-      void *data = ISzAlloc_Alloc(alloc, newNum * sizeof(CXzStream));
+      void *data = SzAllocArray(alloc, newNum, sizeof(CXzStream));
       if (!data)
       {
         Xz_Free(&st, alloc);
