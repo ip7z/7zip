@@ -18,5 +18,6 @@ EXPORTS
   SetLargePageMode PRIVATE
   SetLargePageMode2 PRIVATE
   SetCaseSensitive PRIVATE
+  SetUseSha3Kdf PRIVATE
 
   GetModuleProp PRIVATE

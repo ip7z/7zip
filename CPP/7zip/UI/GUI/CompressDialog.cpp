@@ -22,6 +22,7 @@
 
 #include "../Explorer/MyMessages.h"
 
+#include "../Common/LoadCodecs.h"
 #include "../Common/ZipRegistry.h"
 
 #include "CompressDialog.h"
@@ -497,6 +498,9 @@ bool CCompressDialog::OnInit()
   m_RegistryInfo.Load();
   CheckButton(IDX_PASSWORD_SHOW, m_RegistryInfo.ShowPassword);
   CheckButton(IDX_COMPRESS_ENCRYPT_FILE_NAMES, m_RegistryInfo.EncryptHeaders);
+  #ifdef Z7_SHA3_KDF_OPTION
+  CheckButton(IDX_PASSWORD_SHA3_KDF, Codecs_GetUseSha3Kdf());
+  #endif
   
   UpdatePasswordControl();
 
@@ -758,6 +762,17 @@ void CCompressDialog::FormatChanged(bool isChanged)
   EnableItem(IDX_COMPRESS_ENCRYPT_FILE_NAMES, fi.EncryptFileNames_());
 
   ShowItem_Bool(IDX_COMPRESS_ENCRYPT_FILE_NAMES, fi.EncryptFileNames_());
+
+  {
+    // SHA3-256 KDF option is only for 7zAES (7z format)
+    #ifdef Z7_SHA3_KDF_OPTION
+    const bool is7z = Get_ArcInfoEx().Is_7z();
+    #else
+    const bool is7z = false;
+    #endif
+    EnableItem(IDX_PASSWORD_SHA3_KDF, encrypt && is7z);
+    ShowItem_Bool(IDX_PASSWORD_SHA3_KDF, is7z);
+  }
 
   SetEncryptionMethod();
   SetMemoryUsage();
@@ -1176,6 +1191,12 @@ void CCompressDialog::OnOK()
 
   m_RegistryInfo.EncryptHeaders =
     Info.EncryptHeaders = IsButtonCheckedBool(IDX_COMPRESS_ENCRYPT_FILE_NAMES);
+
+  #ifdef Z7_SHA3_KDF_OPTION
+  // the 7z KDF is not stored in the archive: the same choice is needed to extract
+  Codecs_SetUseSha3Kdf(Get_ArcInfoEx().Is_7z()
+      && IsButtonCheckedBool(IDX_PASSWORD_SHA3_KDF));
+  #endif
 
 
   /* (Info) is for saving to registry:

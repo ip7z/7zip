@@ -21,4 +21,5 @@
 // #define IDX_EXTRACT_ALT_STREAMS     3432
 
 #define IDX_PASSWORD_SHOW           3803
+#define IDX_PASSWORD_SHA3_KDF       3810
 #define IDG_PASSWORD                3807

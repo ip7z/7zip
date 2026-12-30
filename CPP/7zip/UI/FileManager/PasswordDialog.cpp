@@ -4,6 +4,8 @@
 
 #include "PasswordDialog.h"
 
+#include "../Common/LoadCodecs.h"
+
 #ifdef Z7_LANG
 #include "LangUtils.h"
 #endif
@@ -36,6 +38,11 @@ bool CPasswordDialog::OnInit()
   #endif
   _passwordEdit.Attach(GetItem(IDE_PASSWORD_PASSWORD));
   CheckButton(IDX_PASSWORD_SHOW, ShowPassword);
+  #ifdef Z7_SHA3_KDF_OPTION
+  CheckButton(IDX_PASSWORD_SHA3_KDF, Codecs_GetUseSha3Kdf());
+  #else
+  ShowItem_Bool(IDX_PASSWORD_SHA3_KDF, false);
+  #endif
   SetTextSpec();
   return CModalDialog::OnInit();
 }
@@ -54,5 +61,10 @@ bool CPasswordDialog::OnButtonClicked(unsigned buttonID, HWND buttonHWND)
 void CPasswordDialog::OnOK()
 {
   ReadControls();
+  #ifdef Z7_SHA3_KDF_OPTION
+  /* The 7z KDF is not stored in the archive,
+     so the user selects it together with the password. */
+  Codecs_SetUseSha3Kdf(IsButtonCheckedBool(IDX_PASSWORD_SHA3_KDF));
+  #endif
   CModalDialog::OnOK();
 }

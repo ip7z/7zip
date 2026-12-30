@@ -18,6 +18,8 @@
 #include "../FileManager/LangUtils.h"
 #include "../FileManager/resourceGui.h"
 
+#include "../Common/LoadCodecs.h"
+
 #include "ExtractDialog.h"
 #include "ExtractDialogRes.h"
 #include "ExtractRes.h"
@@ -186,6 +188,12 @@ bool CExtractDialog::OnInit()
 
   #endif
 
+  #ifdef Z7_SHA3_KDF_OPTION
+  CheckButton(IDX_PASSWORD_SHA3_KDF, Codecs_GetUseSha3Kdf());
+  #else
+  ShowItem_Bool(IDX_PASSWORD_SHA3_KDF, false);
+  #endif
+
   _path.Attach(GetItem(IDC_EXTRACT_PATH));
 
   UString pathPrefix = DirPath;
@@ -309,6 +317,11 @@ void CExtractDialog::OnOK()
   // _filesMode = (NExtractionDialog::NFilesMode::EEnum)GetFilesMode();
 
   _passwordControl.GetText(Password);
+
+  #ifdef Z7_SHA3_KDF_OPTION
+  // the 7z KDF is not stored in the archive: the user selects it here
+  Codecs_SetUseSha3Kdf(IsButtonCheckedBool(IDX_PASSWORD_SHA3_KDF));
+  #endif
 
   #endif
 

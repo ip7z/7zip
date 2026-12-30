@@ -45,7 +45,7 @@
 #define GROUP_Y_SIZE_ENCRYPT 8
 #else
 #define GROUP_Y_SIZE 64
-#define GROUP_Y_SIZE_ENCRYPT 128
+#define GROUP_Y_SIZE_ENCRYPT 144
 #endif
 
 // #define DICT_SIZE_SPACE 8
@@ -141,6 +141,9 @@ BEGIN
 
   CONTROL   "Encrypt file &names", IDX_COMPRESS_ENCRYPT_FILE_NAMES, MY_CHECKBOX,
             g4x2, yPsw + 111, g4xs2, 10
+
+  CONTROL   "Use SHA3-256 &key derivation", IDX_PASSWORD_SHA3_KDF, MY_CHECKBOX,
+            g4x2, yPsw + 127, g4xs2, 10
   
   DEFPUSHBUTTON  "OK",     IDOK,     bx3, by, bxs, bys, WS_GROUP
   PUSHBUTTON     "Cancel", IDCANCEL, bx2, by, bxs, bys

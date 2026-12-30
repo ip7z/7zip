@@ -4,6 +4,7 @@
 
 #include "../../../C/CpuArch.h"
 #include "../../../C/Sha256.h"
+#include "../../../C/Sha3.h"
 
 #include "../../Common/ComTry.h"
 #include "../../Common/MyBuffer2.h"
@@ -25,10 +26,32 @@ namespace NCrypto {
 namespace N7z {
 
 static const unsigned k_NumCyclesPower_Supported_MAX = 24;
+static bool g_UseSha3Kdf = false;
+
+void SetUseSha3Kdf(bool useSha3Kdf)
+{
+  g_UseSha3Kdf = useSha3Kdf;
+}
+
+}}
+
+/* Exported from 7z.dll (see Archive/Archive2.def): the programs that load
+   7z.dll (7zFM.exe, 7zG.exe, 7z.exe) call it to select the KDF inside the DLL. */
+STDAPI SetUseSha3Kdf(Int32 useSha3Kdf);
+STDAPI SetUseSha3Kdf(Int32 useSha3Kdf)
+{
+  NCrypto::N7z::SetUseSha3Kdf(useSha3Kdf != 0);
+  return S_OK;
+}
+
+namespace NCrypto {
+namespace N7z {
 
 bool CKeyInfo::IsEqualTo(const CKeyInfo &a) const
 {
-  if (SaltSize != a.SaltSize || NumCyclesPower != a.NumCyclesPower)
+  if (SaltSize != a.SaltSize
+      || NumCyclesPower != a.NumCyclesPower
+      || UseSha3Kdf != a.UseSha3Kdf)
     return false;
   for (unsigned i = 0; i < SaltSize; i++)
     if (Salt[i] != a.Salt[i])
@@ -56,59 +79,63 @@ void CKeyInfo::CalcKey()
     const size_t bufSize = 8 + SaltSize + Password.Size();
     const size_t unrollSize = bufSize * numUnroll;
 
-    // MY_ALIGN (16)
-    // CSha256 sha;
-    const size_t shaAllocSize = sizeof(CSha256) + unrollSize + bufSize * 2;
+    const size_t contextSize = UseSha3Kdf ? sizeof(CSha3) : sizeof(CSha256);
+    const size_t shaAllocSize = contextSize + unrollSize + bufSize * 2;
     CAlignedBuffer1 sha(shaAllocSize);
-    Byte *buf = sha + sizeof(CSha256);
+    Byte *buf = sha + contextSize;
+    CSha3 *sha3Ctx = NULL;
+    CSha256 *sha256Ctx = NULL;
+
+    if (UseSha3Kdf)
+    {
+      sha3Ctx = (CSha3 *)(void *)(Byte *)sha;
+      const unsigned blockSize = SHA3_BLOCK_SIZE_FROM_DIGEST_SIZE(kKeySize);
+      Sha3_SET_blockSize(sha3Ctx, blockSize)
+      Sha3_Init(sha3Ctx);
+    }
+    else
+    {
+      sha256Ctx = (CSha256 *)(void *)(Byte *)sha;
+      Sha256_Init(sha256Ctx);
+    }
 
     memcpy(buf, Salt, SaltSize);
     memcpy(buf + SaltSize, Password, Password.Size());
     memset(buf + bufSize - 8, 0, 8);
-    
-    Sha256_Init((CSha256 *)(void *)(Byte *)sha);
-    
+
     {
+      Byte *dest = buf;
+      for (UInt32 i = 1; i < numUnroll; i++)
       {
-        Byte *dest = buf;
-        for (UInt32 i = 1; i < numUnroll; i++)
-        {
-          dest += bufSize;
-          memcpy(dest, buf, bufSize);
-        }
+        dest += bufSize;
+        memcpy(dest, buf, bufSize);
       }
-
-      const UInt32 numRounds = (UInt32)1 << NumCyclesPower;
-      UInt32 r = 0;
-      do
-      {
-        Byte *dest = buf + bufSize - 8;
-        UInt32 i = r;
-        r += numUnroll;
-        do
-        {
-          SetUi32(dest, i)  i++; dest += bufSize;
-          // SetUi32(dest, i)  i++; dest += bufSize;
-        }
-        while (i < r);
-        Sha256_Update((CSha256 *)(void *)(Byte *)sha, buf, unrollSize);
-      }
-      while (r < numRounds);
     }
-    /*
-    UInt64 numRounds = (UInt64)1 << NumCyclesPower;
 
+    const UInt32 numRounds = (UInt32)1 << NumCyclesPower;
+    UInt32 r = 0;
     do
     {
-      Sha256_Update((CSha256 *)(Byte *)sha, buf, bufSize);
-      for (unsigned i = 0; i < 8; i++)
-        if (++(ctr[i]) != 0)
-          break;
-    }
-    while (--numRounds != 0);
-    */
+      Byte *dest = buf + bufSize - 8;
+      UInt32 i = r;
+      r += numUnroll;
+      do
+      {
+        SetUi32(dest, i)  i++; dest += bufSize;
+      }
+      while (i < r);
 
-    Sha256_Final((CSha256 *)(void *)(Byte *)sha, Key);
+      if (UseSha3Kdf)
+        Sha3_Update(sha3Ctx, buf, unrollSize);
+      else
+        Sha256_Update(sha256Ctx, buf, unrollSize);
+    }
+    while (r < numRounds);
+
+    if (UseSha3Kdf)
+      Sha3_Final(sha3Ctx, Key, kKeySize, 0);
+    else
+      Sha256_Final(sha256Ctx, Key);
     memset(sha, 0, shaAllocSize);
   }
 }
@@ -165,6 +192,7 @@ CBase::CBase():
   _cachedKeys(16),
   _ivSize(0)
 {
+  _key.UseSha3Kdf = g_UseSha3Kdf;
   for (unsigned i = 0; i < sizeof(_iv); i++)
     _iv[i] = 0;
 }
@@ -173,7 +201,12 @@ void CBase::PrepareKey()
 {
   // BCJ2 threads use same password. So we use long lock.
   MT_LOCK
-  
+
+  /* The KDF choice is read here and not only in the constructor:
+     the GUI asks for the password (and the KDF) after the decoder
+     object was created, so the choice must be taken when the key is made. */
+  _key.UseSha3Kdf = g_UseSha3Kdf;
+
   bool finded = false;
   if (!_cachedKeys.GetKey(_key))
   {

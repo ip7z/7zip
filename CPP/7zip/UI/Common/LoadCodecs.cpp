@@ -47,6 +47,37 @@ EXPORT_CODECS
 #include "../../Common/RegisterArc.h"
 #include "../../Common/RegisterCodec.h"
 
+#ifdef Z7_SHA3_KDF_OPTION
+
+#ifndef Z7_EXTERNAL_CODECS
+#include "../../Crypto/7zAes.h"
+#endif
+
+static bool g_UseSha3Kdf = false;
+
+#ifdef Z7_EXTERNAL_CODECS
+// SetUseSha3Kdf functions of the loaded DLLs
+static CRecordVector<Func_SetUseSha3Kdf> g_SetUseSha3Kdf_Funcs;
+#endif
+
+void Codecs_SetUseSha3Kdf(bool useSha3Kdf)
+{
+  g_UseSha3Kdf = useSha3Kdf;
+  #ifdef Z7_EXTERNAL_CODECS
+  FOR_VECTOR (i, g_SetUseSha3Kdf_Funcs)
+    g_SetUseSha3Kdf_Funcs[i](useSha3Kdf ? 1 : 0);
+  #else
+  NCrypto::N7z::SetUseSha3Kdf(useSha3Kdf);
+  #endif
+}
+
+bool Codecs_GetUseSha3Kdf()
+{
+  return g_UseSha3Kdf;
+}
+
+#endif
+
 #ifdef Z7_EXTERNAL_CODECS
 // #define EXPORT_CODECS
 #endif
@@ -716,6 +747,19 @@ HRESULT CCodecs::LoadDll(const FString &dllPath, bool needCheckDll, bool *loaded
     AddLastError(dllPath);
   }
   
+  #ifdef Z7_SHA3_KDF_OPTION
+  if (used)
+  {
+    CCodecLib &lib2 = Libs.Back();
+    MY_GET_FUNC (lib2.SetUseSha3Kdf, Func_SetUseSha3Kdf, lib2.Lib, "SetUseSha3Kdf")
+    if (lib2.SetUseSha3Kdf)
+    {
+      lib2.SetUseSha3Kdf(g_UseSha3Kdf ? 1 : 0);
+      g_SetUseSha3Kdf_Funcs.Add(lib2.SetUseSha3Kdf);
+    }
+  }
+  #endif
+
   if (!used)
     Libs.DeleteBack();
 
@@ -778,6 +822,17 @@ void CCodecs::CloseLibs()
     const CCodecLib &lib = Libs[i];
     if (lib.SetCodecs)
       lib.SetCodecs(NULL);
+    #ifdef Z7_SHA3_KDF_OPTION
+    if (lib.SetUseSha3Kdf)
+    {
+      FOR_VECTOR (k, g_SetUseSha3Kdf_Funcs)
+        if (g_SetUseSha3Kdf_Funcs[k] == lib.SetUseSha3Kdf)
+        {
+          g_SetUseSha3Kdf_Funcs.Delete(k);
+          break;
+        }
+    }
+    #endif
   }
   
   // OutputDebugStringA("~CloseLibs after SetCodecs");
