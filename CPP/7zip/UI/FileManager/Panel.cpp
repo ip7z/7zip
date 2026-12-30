@@ -24,6 +24,8 @@
 #include "../Agent/IFolderArchive.h"
 
 #include "App.h"
+#include "BrowseDialog.h"
+#include "ComboDialog.h"
 #include "ExtractCallback.h"
 #include "FSFolder.h"
 #include "FormatUtils.h"
@@ -919,7 +921,23 @@ void CPanel::Post_Refresh_StatusBar()
     PostMsg(kRefresh_StatusBar);
 }
 
-void CPanel::AddToArchive()
+static bool BrowseForArchive(HWND owner, UString &path)
+{
+  CObjectVector<CBrowseFilterInfo> filters;
+  CBrowseFilterInfo &bfi = filters.AddNew();
+  bfi.Description = "*.*";
+  bfi.Masks.Add(UString("*.*"));
+  CBrowseInfo bi;
+  bi.FilterIndex = 0;
+  bi.hwndOwner = owner;
+  bi.FilePath = path;
+  if (!bi.BrowseForFile(filters))
+    return false;
+  path = bi.FilePath;
+  return true;
+}
+
+void CPanel::AddToArchive(bool toExistingArchive)
 {
   if (!Is_IO_FS_Folder())
   {
@@ -939,12 +957,19 @@ void CPanel::AddToArchive()
   UStringVector names;
   GetFilePaths(indices, names);
   UString baseName;
-  const UString arcName = CreateArchiveName(names,
+  UString arcName = CreateArchiveName(names,
       false, // isHash
       NULL,  // CFileInfo *fi
       baseName);
+  if (toExistingArchive)
+  {
+    arcName = destCurDirPrefix;
+    if (!BrowseForArchive(GetParent(), arcName))
+      return;
+    destCurDirPrefix.Empty();
+  }
   const HRESULT res = CompressFiles(destCurDirPrefix, arcName, L"",
-      true,   // addExtension
+      !toExistingArchive, // addExtension: (-sae) keeps the exact name, so the format is taken from its extension
       names,
       false,  // email
       true,   // showDialog
@@ -959,6 +984,7 @@ void CPanel::AddToArchive()
 
 // function from ContextMenu.cpp
 UString GetSubFolderNameForExtract(const UString &arcPath);
+void WizardExtractToNewFolder(HWND owner, const UString &arcPath, const UString &initDir, UInt32 writeZone);
 
 static UString GetSubFolderNameForExtract2(const UString &arcPath)
 {
@@ -1036,6 +1062,67 @@ void CPanel::ExtractArchives()
       , false  // elimDup
       , ci.WriteZone
       );
+}
+
+// Inside an open archive: extract all of it into a new folder at a place the user picks.
+void CPanel::Wizard_ExtractOpenArchive()
+{
+  const CFolderLink &link = _parentFolders.Back();
+  // shortcut: an archive opened in memory from another archive has no file on disk for 7zG; extract the outer one first.
+  if (link.IsVirtual)
+  {
+    MessageBox_Error_UnsupportOperation();
+    return;
+  }
+  CContextMenuInfo ci;
+  ci.Load();
+  WizardExtractToNewFolder(GetParent(), fs2us(link.FilePath), _parentFolders[0].ParentFolderPath, ci.WriteZone);
+}
+
+// WinRAR-like wizard: choose the task, then reuse the regular Extract / Add flows.
+void CPanel::Wizard()
+{
+  if (!_parentFolders.IsEmpty())
+  {
+    Wizard_ExtractOpenArchive();
+    return;
+  }
+  static const UINT kActions[] = { IDS_WIZARD_UNPACK, IDS_WIZARD_CREATE, IDS_WIZARD_ADD };
+  CComboDialog dlg;
+  LangString(IDS_WIZARD, dlg.Title);
+  LangString(IDS_WIZARD_QUESTION, dlg.Static);
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kActions); i++)
+    dlg.Strings.Add(LangString(kActions[i]));
+  dlg.Value = dlg.Strings[0];
+  if (dlg.Create(GetParent()) != IDOK)
+    return;
+  unsigned action = 0;
+  while (action < dlg.Strings.Size() && dlg.Strings[action] != dlg.Value)
+    action++;
+
+  switch (action)
+  {
+    case 0:
+    {
+      UString arcPath = GetFsPath();
+      if (!BrowseForArchive(GetParent(), arcPath))
+        return;
+      UStringVector paths;
+      paths.Add(arcPath);
+      UString outFolder = GetSubFolderNameForExtract2(arcPath);
+      outFolder.Add_PathSepar();
+      CContextMenuInfo ci;
+      ci.Load();
+      ::ExtractArchives(paths, outFolder
+          , true   // showDialog
+          , false  // elimDup
+          , ci.WriteZone
+          );
+      break;
+    }
+    case 1: AddToArchive(); break;
+    case 2: AddToArchive(true); break;
+  }
 }
 
 /*

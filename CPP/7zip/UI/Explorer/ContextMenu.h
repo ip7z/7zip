@@ -79,6 +79,7 @@ public:
     kExtractHere,
     kExtractTo,
     kTest,
+    kWizard,
     kCompress,
     kCompressEmail,
     kCompressTo7z,

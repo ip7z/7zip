@@ -174,6 +174,7 @@ IDB_COPY       BITMAP  "../../UI/FileManager/Copy.bmp"
 IDB_MOVE       BITMAP  "../../UI/FileManager/Move.bmp"
 IDB_DELETE     BITMAP  "../../UI/FileManager/Delete.bmp"
 IDB_INFO       BITMAP  "../../UI/FileManager/Info.bmp"
+IDB_WIZARD     BITMAP  "../../UI/FileManager/Wizard.bmp"
 IDB_ADD2       BITMAP  "../../UI/FileManager/Add2.bmp"
 IDB_EXTRACT2   BITMAP  "../../UI/FileManager/Extract2.bmp"
 IDB_TEST2      BITMAP  "../../UI/FileManager/Test2.bmp"
@@ -181,6 +182,7 @@ IDB_COPY2      BITMAP  "../../UI/FileManager/Copy2.bmp"
 IDB_MOVE2      BITMAP  "../../UI/FileManager/Move2.bmp"
 IDB_DELETE2    BITMAP  "../../UI/FileManager/Delete2.bmp"
 IDB_INFO2      BITMAP  "../../UI/FileManager/Info2.bmp"
+IDB_WIZARD2    BITMAP  "../../UI/FileManager/Wizard2.bmp"
 
 
 STRINGTABLE
@@ -254,6 +256,11 @@ BEGIN
   IDS_BUTTON_MOVE    "Move"
   IDS_BUTTON_DELETE  "Delete"
   IDS_BUTTON_INFO    "Info"
+  IDS_WIZARD         "Wizard"
+  IDS_WIZARD_QUESTION  "What do you want to do?"
+  IDS_WIZARD_UNPACK  "Unpack an archive"
+  IDS_WIZARD_CREATE  "Create a new archive"
+  IDS_WIZARD_ADD     "Add files to an existing archive"
 
   IDS_SPLITTING            "Splitting..."
   IDS_SPLIT_CONFIRM_TITLE  "Confirm Splitting"

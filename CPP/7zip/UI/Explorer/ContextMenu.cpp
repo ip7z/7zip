@@ -12,6 +12,7 @@
 #include "../../../Windows/FileName.h"
 #include "../../../Windows/Menu.h"
 #include "../../../Windows/ProcessUtils.h"
+#include "../../../Windows/Shell.h"
 
 // for IS_INTRESOURCE():
 #include "../../../Windows/Window.h"
@@ -275,6 +276,7 @@ static const CContextMenuCommand g_Commands[] =
   CMD_REC( kExtractHere, "ExtractHere", IDS_CONTEXT_EXTRACT_HERE),
   CMD_REC( kExtractTo,   "ExtractTo",   IDS_CONTEXT_EXTRACT_TO),
   CMD_REC( kTest,        "Test",        IDS_CONTEXT_TEST),
+  CMD_REC( kWizard,      "Wizard",      IDS_CONTEXT_WIZARD),
   CMD_REC( kCompress,           "Compress",           IDS_CONTEXT_COMPRESS),
   CMD_REC( kCompressEmail,      "CompressEmail",      IDS_CONTEXT_COMPRESS_EMAIL),
   CMD_REC( kCompressTo7z,       "CompressTo7z",       IDS_CONTEXT_COMPRESS_TO),
@@ -467,6 +469,34 @@ UString GetSubFolderNameForExtract(const UString &arcName)
     res.TrimRight();
   }
   return Get_Correct_FsFile_Name(res);
+}
+
+// Wizard: extracts the whole archive into a new folder (archive name, " (N)" if taken) inside a folder the user picks.
+// Shared by the Explorer context menu and the File Manager toolbar.
+void WizardExtractToNewFolder(HWND owner, const UString &arcPath, const UString &initDir, UInt32 writeZone);
+void WizardExtractToNewFolder(HWND owner, const UString &arcPath, const UString &initDir, UInt32 writeZone)
+{
+  UString destDir;
+  if (!NShell::BrowseForFolder(owner, LangString(IDS_CONTEXT_WIZARD), initDir, destDir))
+    return;
+  NName::NormalizeDirPathPrefix(destDir);
+  const UString name = GetSubFolderNameForExtract(arcPath.Ptr((unsigned)(arcPath.ReverseFind_PathSepar() + 1)));
+  UString outFolder = destDir + name;
+  for (UInt32 i = 2; NFind::DoesFileOrDirExist(us2fs(outFolder)); i++)
+  {
+    outFolder = destDir + name;
+    outFolder += " (";
+    outFolder.Add_UInt32(i);
+    outFolder.Add_Char(')');
+  }
+  outFolder.Add_PathSepar();
+  UStringVector paths;
+  paths.Add(arcPath);
+  ExtractArchives(paths, outFolder
+      , false  // showDialog
+      , false  // elimDup
+      , writeZone
+      );
 }
 
 static void ReduceString(UString &s)
@@ -864,6 +894,15 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
           MyFormatNew_ReducedName(s, specFolder);
           Set_UserString_in_LastCommand(s);
           MyInsertMenu(popupMenu, subIndex++, currentCommandID++, s, bitmap);
+        }
+
+        if (_fileNames.Size() == 1 && (contextMenuFlags & NContextMenuFlags::kWizard) != 0)
+        {
+          // Wizard: extract all into a new folder at a user-chosen place
+          CCommandMapItem cmi;
+          cmi.Folder = baseFolder;
+          AddCommand(kWizard, mainString, cmi);
+          MyInsertMenu(popupMenu, subIndex++, currentCommandID++, mainString, bitmap);
         }
       }
 
@@ -1292,6 +1331,16 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
       case kTest:
       {
         TestArchives(_fileNames);
+        break;
+      }
+      case kWizard:
+      {
+        if (_attribs.FirstDirIndex != -1)
+        {
+          ShowErrorMessageRes(IDS_SELECT_FILES);
+          break;
+        }
+        WizardExtractToNewFolder(NULL, _fileNames[0], cmi.Folder, _writeZone);
         break;
       }
       case kCompress:

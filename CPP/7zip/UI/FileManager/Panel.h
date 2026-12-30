@@ -917,7 +917,9 @@ public:
   void Post_Refresh_StatusBar();
   void Refresh_StatusBar();
 
-  void AddToArchive();
+  void AddToArchive(bool toExistingArchive = false);
+  void Wizard();
+  void Wizard_ExtractOpenArchive();
 
   int FindDir_InOperatedList(const CRecordVector<UInt32> &indices) const;
   void GetFilePaths(const CRecordVector<UInt32> &indices, UStringVector &paths) const;
