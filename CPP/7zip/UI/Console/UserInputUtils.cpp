@@ -5,6 +5,7 @@
 #include "../../../Common/StdInStream.h"
 #include "../../../Common/StringConvert.h"
 
+#include "ConsoleClose.h"
 #include "UserInputUtils.h"
 
 static const char kYes = 'y';
@@ -57,22 +58,31 @@ NUserAnswerMode::EEnum ScanUserYesNoAllQuit(CStdOutStream *outStream)
 #ifdef _WIN32
 #ifndef UNDER_CE
 #define MY_DISABLE_ECHO
+#define MY_DISABLE_ECHO_WIN32
 #endif
 #endif
 
-static bool GetPassword(CStdOutStream *outStream, UString &psw)
+#ifndef _WIN32
+#include <stdio.h>
+#include <termios.h>
+#include <unistd.h>
+#define MY_DISABLE_ECHO
+#define MY_DISABLE_ECHO_UNIX
+#endif
+
+static bool ScanPasswordLine(CStdOutStream *outStream, const char *prompt, UString &psw)
 {
   if (outStream)
   {
-    *outStream << "\nEnter password"
-      #ifdef MY_DISABLE_ECHO
-      " (will not be echoed)"
-      #endif
-      ":";
+    *outStream << prompt;
+    #ifdef MY_DISABLE_ECHO
+    *outStream << " (will not be echoed)";
+    #endif
+    *outStream << ":";
     outStream->Flush();
   }
 
-  #ifdef MY_DISABLE_ECHO
+  #ifdef MY_DISABLE_ECHO_WIN32
   
   const HANDLE console = GetStdHandle(STD_INPUT_HANDLE);
 
@@ -90,7 +100,26 @@ static bool GetPassword(CStdOutStream *outStream, UString &psw)
   const bool res = g_StdIn.ScanUStringUntilNewLine(psw);
   if (wasChanged)
     SetConsoleMode(console, mode);
-  
+
+  #elif defined(MY_DISABLE_ECHO_UNIX)
+
+  int ifd = fileno(stdin);
+  bool wasChanged = false;
+  struct termios old_mode = {};
+  struct termios new_mode = {};
+
+  if (tcgetattr(ifd, &old_mode) == 0) {
+    new_mode = old_mode;
+    new_mode.c_lflag &= ~(tcflag_t)ECHO;
+    wasChanged = (tcsetattr(ifd, TCSADRAIN, &new_mode) == 0);
+  }
+
+  bool res = g_StdIn.ScanUStringUntilNewLine(psw);
+
+  if (wasChanged) {
+    tcsetattr(ifd, TCSADRAIN, &old_mode);
+  }
+    
   #else
   
   const bool res = g_StdIn.ScanUStringUntilNewLine(psw);
@@ -106,13 +135,76 @@ static bool GetPassword(CStdOutStream *outStream, UString &psw)
   return res;
 }
 
-HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw)
+#ifdef Z7_CONSOLE_PASSWORD_VERIFY
+static bool IsStdInTerminal()
 {
-  if (!GetPassword(outStream, psw))
+  #ifdef _WIN32
+    #ifdef UNDER_CE
+    return false;
+    #else
+    const HANDLE console = GetStdHandle(STD_INPUT_HANDLE);
+    if (console == INVALID_HANDLE_VALUE || console == NULL)
+      return false;
+    DWORD mode = 0;
+    return GetConsoleMode(console, &mode) != 0;
+    #endif
+  #else
+  return isatty(fileno(stdin)) != 0;
+  #endif
+}
+#endif
+
+static HRESULT GetPassword_Impl(CStdOutStream *outStream, UString &psw, bool verify, CStdOutStream *errStream)
+{
+  if (NConsoleClose::TestBreakSignal())
+    return E_ABORT;
+
+  if (!ScanPasswordLine(outStream, "\nEnter password", psw))
     return E_INVALIDARG;
+  if (NConsoleClose::TestBreakSignal())
+    return E_ABORT;
   if (g_StdIn.Error())
     return E_FAIL;
   if (g_StdIn.Eof() && psw.IsEmpty())
     return E_ABORT;
+
+  #ifdef Z7_CONSOLE_PASSWORD_VERIFY
+  if (verify && IsStdInTerminal())
+  {
+    if (g_StdIn.Eof())
+      return E_ABORT;
+    UString_Wipe psw2;
+    if (!ScanPasswordLine(outStream, "Verify password", psw2))
+      return E_INVALIDARG;
+    if (NConsoleClose::TestBreakSignal())
+      return E_ABORT;
+    if (g_StdIn.Error())
+      return E_FAIL;
+    if (g_StdIn.Eof() && psw2.IsEmpty())
+      return E_ABORT;
+    if (psw != psw2)
+    {
+      CStdOutStream *msgStream = errStream ? errStream : outStream;
+      if (msgStream)
+      {
+        *msgStream << "password verification failed" << endl;
+        msgStream->Flush();
+      }
+      return E_ABORT;
+    }
+  }
+  #else
+  UNUSED_VAR(verify)
+  UNUSED_VAR(errStream)
+  #endif
+
   return S_OK;
+}
+
+HRESULT GetPassword_HRESULT(CStdOutStream *outStream, UString &psw, bool verify, CStdOutStream *errStream)
+{
+  const HRESULT res = GetPassword_Impl(outStream, psw, verify, errStream);
+  if (res != S_OK)
+    psw.Wipe_and_Empty();
+  return res;
 }

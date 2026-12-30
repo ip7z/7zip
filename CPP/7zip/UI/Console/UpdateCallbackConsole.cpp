@@ -838,7 +838,7 @@ HRESULT CUpdateCallbackConsole::CryptoGetTextPassword2(Int32 *passwordIsDefined,
   {
     if (AskPassword)
     {
-      RINOK(GetPassword_HRESULT(_so, Password))
+      RINOK(GetPassword_HRESULT(_so ? _so : _se, Password, true, _se))
       PasswordIsDefined = true;
     }
   }
@@ -865,7 +865,7 @@ HRESULT CUpdateCallbackConsole::CryptoGetTextPassword(BSTR *password)
   if (!PasswordIsDefined)
   {
     {
-      RINOK(GetPassword_HRESULT(_so, Password))
+      RINOK(GetPassword_HRESULT(_so ? _so : _se, Password))
       PasswordIsDefined = true;
     }
   }
